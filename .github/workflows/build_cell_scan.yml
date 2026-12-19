@@ -1,0 +1,36 @@
+name: build cell_scan
+on:
+  workflow_dispatch:
+  push:
+    branches: ["build-cell-scan"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build receive-only cell_scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          . "$IDF_PATH/export.sh"
+          cd apps/cell_scan
+          idf.py -B build set-target esp32s3
+          idf.py -B build build
+      - name: Package binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          . "$IDF_PATH/export.sh"
+          b=apps/cell_scan/build
+          mkdir -p out
+          cp "$b/flash_args" out/
+          cp "$b/bootloader/bootloader.bin" "$b/partition_table/partition-table.bin" "$b/cell_scan.bin" out/
+          (cd "$b" && python -m esptool --chip esp32s3 merge-bin -o ../../../out/cell_scan-merged.bin @flash_args)
+          (cd out && sha256sum *.bin > SHA256SUMS && ls -lh)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cell_scan
+          path: out/
